@@ -273,6 +273,137 @@ function CalculatorEnhancer({ frameDocument }) {
   return null;
 }
 
+function StandaloneCalculatorEnhancer({ frameDocument }) {
+  useEffect(() => {
+    if (!frameDocument) return undefined;
+    const section = frameDocument.getElementById('comp-mw3idunw');
+    if (!section) return undefined;
+    const originalMarkup = section.innerHTML;
+    section.innerHTML = `
+      <div class="dl-calc-shell">
+        <h2>КАЛЬКУЛЯТОР РОЗТЕРМІНУВАННЯ</h2>
+        <p class="dl-calc-subtitle">Почніть навчання зараз – сплачуйте частинами</p>
+        <div class="dl-calc-card">
+          <label class="dl-calc-label" for="dl-calc-amount">Сума, грн</label>
+          <input id="dl-calc-amount" class="dl-calc-amount" type="text" inputmode="decimal" placeholder="Наприклад, 9 000" value="">
+          <div class="dl-calc-bank-head"><strong>Банк</strong><span>Без комісії</span></div>
+          <div class="dl-calc-banks" role="group" aria-label="Банк">
+            <button type="button" class="dl-bank is-selected" data-bank="pumb">пумб</button>
+            <button type="button" class="dl-bank" data-bank="mono">monobank<small>Universal Bank</small></button>
+            <button type="button" class="dl-bank" data-bank="privat">ПриватБанк</button>
+            <button type="button" class="dl-bank" data-bank="abank">абанк</button>
+          </div>
+          <div class="dl-calc-slider-head"><span>Кількість платежів</span><strong id="dl-calc-payments">2</strong></div>
+          <div id="dl-calc-range" class="dl-calc-range" role="slider" tabindex="0" aria-label="Кількість платежів" aria-valuemin="2" aria-valuemax="12" aria-valuenow="2" aria-valuetext="2 платежі"><span class="dl-calc-range-fill"></span><span class="dl-calc-range-thumb"></span></div>
+          <div class="dl-calc-rule"></div>
+          <div class="dl-calc-results">
+            <div class="dl-calc-result"><span>Сьогодні</span><strong id="dl-calc-today">0,00 грн</strong></div>
+            <div class="dl-calc-result"><span>Залишок</span><strong id="dl-calc-balance">0,00 грн</strong><small id="dl-calc-hint">Ще 1 платіж</small></div>
+            <div class="dl-calc-result dl-calc-result-monthly"><span>Щомісяця</span><strong id="dl-calc-monthly">0,00 грн</strong></div>
+          </div>
+        </div>
+      </div>`;
+
+    const style = frameDocument.createElement('style');
+    style.id = 'darwinland-standalone-calculator';
+    style.textContent = `
+      #comp-mw3idunw{position:relative!important;left:auto!important;width:100%!important;max-width:1200px!important;height:auto!important;min-height:0!important;margin:0 auto!important;padding:0!important;overflow:visible!important}
+      .dl-calc-shell{width:100%;padding:42px 28px;background:#ead7fa;border:2px solid #28252b;border-radius:28px;color:#28252b;font-family:Montserrat,Arial,sans-serif}
+      .dl-calc-shell h2{margin:0;text-align:center;font-size:30px;line-height:1.15;font-weight:800}.dl-calc-subtitle{margin:10px 0 26px;text-align:center;font-size:17px}.dl-calc-card{max-width:1060px;margin:0 auto;padding:36px 42px 40px;background:#fff;border:2px solid #28252b;border-radius:24px}.dl-calc-label{display:block;margin-bottom:12px;font-size:18px}.dl-calc-amount{display:block;width:100%;height:62px;padding:0 18px;border:2px solid #28252b;border-radius:17px;background:#fafafa;color:#28252b;font:400 21px/1 Montserrat,Arial,sans-serif;outline:none;transition:box-shadow .2s ease,border-color .2s ease}.dl-calc-amount:focus{border-color:#4caeef;box-shadow:0 0 0 4px #4caeef33}.dl-calc-bank-head{display:flex;justify-content:space-between;align-items:center;margin:28px 0 12px;font-size:16px}.dl-calc-bank-head span{font-weight:400}.dl-calc-banks{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}.dl-bank{min-height:58px;border:2px solid #d8dadd;border-radius:14px;background:#f8f8f8;color:#29262c;font:800 19px/1 Montserrat,Arial,sans-serif;cursor:pointer;transition:transform .2s ease,border-color .2s ease,background .2s ease,box-shadow .2s ease}.dl-bank:hover{transform:translateY(-2px);border-color:#8fc7ea;box-shadow:0 8px 16px #27232b15}.dl-bank.is-selected{background:#dff4ff;border-color:#29262c;box-shadow:0 4px 0 #29262c}.dl-bank small{display:block;font-size:7px;font-weight:500;margin-top:2px}.dl-calc-slider-head{display:flex;justify-content:space-between;align-items:center;margin-top:26px;font-size:18px}.dl-calc-slider-head strong{font-size:18px}.dl-calc-range{position:relative;z-index:2;width:100%;height:38px;margin:8px 0 0;padding:14px 0;cursor:grab;touch-action:none;user-select:none;outline:none}.dl-calc-range:active{cursor:grabbing}.dl-calc-range:focus-visible{outline:3px solid #c6f467;outline-offset:4px;border-radius:99px}.dl-calc-range::before{content:"";position:absolute;left:0;right:0;top:14px;height:10px;border-radius:99px;background:#d8d8d8}.dl-calc-range-fill{position:absolute;left:0;top:14px;width:0;height:10px;border-radius:99px;background:#51b6ee;pointer-events:none}.dl-calc-range-thumb{position:absolute;left:0;top:19px;width:28px;height:28px;border:1px solid #29262c;border-radius:50%;background:#51b6ee;box-shadow:0 2px 5px #25232b33;transform:translate(-50%,-50%);pointer-events:none}.dl-calc-rule{height:1px;background:#d7d7d7;margin-top:4px}.dl-calc-results{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:26px}.dl-calc-result{min-height:122px;padding:16px 18px;border:2px solid #29262c;border-radius:18px;display:flex;flex-direction:column;justify-content:center}.dl-calc-result span{font-size:16px}.dl-calc-result strong{margin-top:8px;font-size:26px;line-height:1.1}.dl-calc-result small{margin-top:5px;color:#62606a;font-size:13px}.dl-calc-result-monthly{background:#b9f20d}.dl-calc-result-monthly strong{font-size:28px}@media(max-width:780px){.dl-calc-shell{padding:28px 14px;border-radius:20px}.dl-calc-card{padding:24px 16px 26px;border-radius:18px}.dl-calc-shell h2{font-size:23px}.dl-calc-subtitle{font-size:14px}.dl-calc-banks{grid-template-columns:repeat(2,1fr);gap:10px}.dl-bank{min-height:52px;font-size:15px}.dl-calc-results{grid-template-columns:1fr;gap:10px}.dl-calc-result{min-height:92px}.dl-calc-result-monthly{order:-1}}
+    `;
+    frameDocument.head.appendChild(style);
+
+    const amount = frameDocument.getElementById('dl-calc-amount');
+    const range = frameDocument.getElementById('dl-calc-range');
+    const paymentsNode = frameDocument.getElementById('dl-calc-payments');
+    const todayNode = frameDocument.getElementById('dl-calc-today');
+    const balanceNode = frameDocument.getElementById('dl-calc-balance');
+    const monthlyNode = frameDocument.getElementById('dl-calc-monthly');
+    const hintNode = frameDocument.getElementById('dl-calc-hint');
+    const minPayments = 2;
+    const maxPayments = 12;
+    let payments = 2;
+    let dragging = false;
+
+    const updateRange = () => {
+      const percent = ((payments - minPayments) / (maxPayments - minPayments)) * 100;
+      range.setAttribute('aria-valuenow', String(payments));
+      range.setAttribute('aria-valuetext', `${payments} ${pluralPayments(payments)}`);
+      paymentsNode.textContent = String(payments);
+      range.querySelector('.dl-calc-range-fill').style.width = `${percent}%`;
+      range.querySelector('.dl-calc-range-thumb').style.left = `${percent}%`;
+    };
+    const recalculate = () => {
+      const total = parseAmount(amount.value);
+      const monthly = total ? total / payments : 0;
+      const balance = total ? total - monthly : 0;
+      monthlyNode.textContent = formatUah(monthly);
+      todayNode.textContent = formatUah(monthly);
+      balanceNode.textContent = formatUah(balance);
+      hintNode.textContent = `Ще ${Math.max(0, payments - 1)} ${pluralPayments(Math.max(0, payments - 1))}`;
+      updateRange();
+    };
+    const setPayments = value => {
+      payments = Math.min(maxPayments, Math.max(minPayments, Math.round(value)));
+      recalculate();
+    };
+    const setFromPointer = event => {
+      const rect = range.getBoundingClientRect();
+      const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+      setPayments(minPayments + ratio * (maxPayments - minPayments));
+    };
+    const onPointerDown = event => {
+      event.preventDefault();
+      dragging = true;
+      range.setPointerCapture?.(event.pointerId);
+      setFromPointer(event);
+    };
+    const onPointerMove = event => {
+      if (dragging) { event.preventDefault(); setFromPointer(event); }
+    };
+    const onPointerUp = event => {
+      dragging = false;
+      range.releasePointerCapture?.(event.pointerId);
+    };
+    const onKeyDown = event => {
+      if (event.key === 'ArrowRight' || event.key === 'ArrowUp') { event.preventDefault(); setPayments(payments + 1); }
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') { event.preventDefault(); setPayments(payments - 1); }
+      if (event.key === 'Home') { event.preventDefault(); setPayments(minPayments); }
+      if (event.key === 'End') { event.preventDefault(); setPayments(maxPayments); }
+    };
+    const onAmountInput = () => recalculate();
+    const onAmountBlur = () => { const value = parseAmount(amount.value); if (value) amount.value = value.toLocaleString('uk-UA', { maximumFractionDigits: 2 }); recalculate(); };
+    amount.addEventListener('input', onAmountInput);
+    amount.addEventListener('blur', onAmountBlur);
+    range.addEventListener('pointerdown', onPointerDown);
+    range.addEventListener('pointermove', onPointerMove);
+    range.addEventListener('pointerup', onPointerUp);
+    range.addEventListener('pointercancel', onPointerUp);
+    range.addEventListener('keydown', onKeyDown);
+    const bankButtons = [...section.querySelectorAll('.dl-bank')];
+    bankButtons.forEach(button => button.addEventListener('click', () => {
+      bankButtons.forEach(item => item.classList.toggle('is-selected', item === button));
+      recalculate();
+    }));
+    recalculate();
+
+    return () => {
+      amount.removeEventListener('input', onAmountInput);
+      amount.removeEventListener('blur', onAmountBlur);
+      range.removeEventListener('pointerdown', onPointerDown);
+      range.removeEventListener('pointermove', onPointerMove);
+      range.removeEventListener('pointerup', onPointerUp);
+      range.removeEventListener('pointercancel', onPointerUp);
+      range.removeEventListener('keydown', onKeyDown);
+      bankButtons.forEach(button => button.replaceWith(button.cloneNode(true)));
+      style.remove();
+      section.innerHTML = originalMarkup;
+    };
+  }, [frameDocument]);
+
+  return null;
+}
+
 function MotionEnhancer({ frameDocument }) {
   useEffect(() => {
     if (!frameDocument) return undefined;
@@ -636,7 +767,7 @@ function App() {
       title="Оригінальна сторінка курсу DarwinLand"
       onLoad={handleFrameLoad}
     />
-    {frameDocument && <CalculatorEnhancer frameDocument={frameDocument} />}
+    {frameDocument && <StandaloneCalculatorEnhancer frameDocument={frameDocument} />}
     {frameDocument && <MotionEnhancer frameDocument={frameDocument} />}
     {frameDocument && <SiteUXEnhancer frameDocument={frameDocument} />}
     {frameDocument && pricingSection && createPortal(
