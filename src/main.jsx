@@ -97,6 +97,7 @@ function CalculatorEnhancer({ frameDocument }) {
     const getSliderRoot = () => frameDocument.getElementById('slider_comp-mw3iduod41');
     const getSliderInner = () => getSliderRoot()?.querySelector('.Slider1827102434__inner');
     const getRange = () => frameDocument.getElementById('dl-payment-range');
+    const getCustomSlider = () => frameDocument.getElementById('dl-payment-slider');
     const getBanks = () => [...frameDocument.querySelectorAll('#comp-mw3idunw button[aria-label]')];
     const sliderRoot = getSliderRoot();
     const slider = getSlider();
@@ -118,19 +119,28 @@ function CalculatorEnhancer({ frameDocument }) {
     range.step = '1';
     range.value = String(payments);
     range.setAttribute('aria-label', 'Кількість платежів');
+    range.style.display = 'none';
     getSliderInner()?.setAttribute('aria-hidden', 'true');
+
+    let customSlider = getCustomSlider();
+    if (!customSlider) {
+      customSlider = frameDocument.createElement('div');
+      customSlider.id = 'dl-payment-slider';
+      customSlider.className = 'dl-payment-slider';
+      customSlider.setAttribute('role', 'slider');
+      customSlider.setAttribute('tabindex', '0');
+      customSlider.innerHTML = '<div class="dl-payment-track"><span class="dl-payment-fill"></span><span class="dl-payment-thumb"></span></div>';
+      sliderRoot.appendChild(customSlider);
+    }
 
     const calculatorStyle = frameDocument.getElementById('darwinland-calculator-enhancements') || frameDocument.createElement('style');
     calculatorStyle.id = 'darwinland-calculator-enhancements';
     calculatorStyle.textContent = `
       #slider_comp-mw3iduod41{position:relative!important;display:block!important}
       #slider_comp-mw3iduod41 .Slider1827102434__inner{display:none!important}
-      #dl-payment-range{display:block!important;width:100%!important;height:34px!important;margin:8px 0 0!important;padding:0!important;appearance:none!important;-webkit-appearance:none!important;background:transparent!important;cursor:pointer!important;touch-action:none!important}
-      #dl-payment-range::-webkit-slider-runnable-track{height:10px;border-radius:99px;background:#d8d8d8}
-      #dl-payment-range::-moz-range-track{height:10px;border-radius:99px;background:#d8d8d8}
-      #dl-payment-range::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:28px;height:28px;margin-top:-9px;border:1px solid #28252b;border-radius:50%;background:#51b6ee;box-shadow:0 2px 5px #25232b33}
-      #dl-payment-range::-moz-range-thumb{width:28px;height:28px;border:1px solid #28252b;border-radius:50%;background:#51b6ee;box-shadow:0 2px 5px #25232b33}
-      #dl-payment-range:focus-visible{outline:3px solid #d8ff75;outline-offset:4px;border-radius:99px}
+      #dl-payment-range{display:none!important}
+      #dl-payment-slider{display:block!important;position:relative!important;z-index:999999!important;width:100%!important;height:36px!important;margin:7px 0 0!important;padding:10px 0!important;cursor:grab!important;touch-action:none!important;pointer-events:auto!important;user-select:none!important}
+      #dl-payment-slider:active{cursor:grabbing!important}#dl-payment-track{position:relative!important;width:100%!important;height:10px!important;border-radius:99px!important;background:#d8d8d8!important;pointer-events:none!important}#dl-payment-fill{position:absolute!important;inset:0 auto 0 0!important;width:0!important;border-radius:99px!important;background:#51b6ee!important}#dl-payment-thumb{position:absolute!important;top:50%!important;left:0!important;width:28px!important;height:28px!important;border:1px solid #28252b!important;border-radius:50%!important;background:#51b6ee!important;box-shadow:0 2px 5px #25232b33!important;transform:translate(-50%,-50%)!important;pointer-events:none!important}#dl-payment-slider:focus-visible{outline:3px solid #d8ff75!important;outline-offset:4px!important;border-radius:99px!important}
     `;
     if (!calculatorStyle.parentNode) frameDocument.head.appendChild(calculatorStyle);
 
@@ -151,6 +161,14 @@ function CalculatorEnhancer({ frameDocument }) {
       sliderRoot?.querySelector('[data-testid="trackFill"]')?.style.setProperty('--trackFillPercent', `${percent}%`);
       const range = getRange();
       if (range) range.value = String(payments);
+      if (customSlider) {
+        customSlider.setAttribute('aria-valuemin', String(minPayments));
+        customSlider.setAttribute('aria-valuemax', String(maxPayments));
+        customSlider.setAttribute('aria-valuenow', String(payments));
+        customSlider.setAttribute('aria-valuetext', `${payments} ${pluralPayments(payments)}`);
+        customSlider.querySelector('.dl-payment-fill')?.style.setProperty('width', `${percent}%`);
+        customSlider.querySelector('.dl-payment-thumb')?.style.setProperty('left', `${percent}%`);
+      }
       setStrongText(frameDocument, 'comp-mw3iduod9', formatUah(monthly));
       setStrongText(frameDocument, 'comp-mw3iduog13', formatUah(monthly));
       setStrongText(frameDocument, 'comp-mw3iduog30', formatUah(remaining));
@@ -181,7 +199,28 @@ function CalculatorEnhancer({ frameDocument }) {
         updateOutput(maxPayments);
       }
     };
-    const onRangeInput = event => updateOutput(Number(event.currentTarget.value));
+    let dragging = false;
+    const setPaymentsFromPointer = event => {
+      const rect = customSlider.getBoundingClientRect();
+      const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+      updateOutput(minPayments + ratio * (maxPayments - minPayments));
+    };
+    const onPointerDown = event => {
+      event.preventDefault();
+      event.stopPropagation();
+      dragging = true;
+      customSlider.setPointerCapture?.(event.pointerId);
+      setPaymentsFromPointer(event);
+    };
+    const onPointerMove = event => {
+      if (!dragging) return;
+      event.preventDefault();
+      setPaymentsFromPointer(event);
+    };
+    const onPointerUp = event => {
+      dragging = false;
+      customSlider.releasePointerCapture?.(event.pointerId);
+    };
     const onDocumentInput = event => {
       if (event.target?.id === 'input_comp-mw3idunz4') onInput();
     };
@@ -206,8 +245,11 @@ function CalculatorEnhancer({ frameDocument }) {
     frameDocument.addEventListener('change', onDocumentInput, true);
     frameDocument.addEventListener('blur', onDocumentBlur, true);
     frameDocument.addEventListener('click', onDocumentClick, true);
-    range.addEventListener('input', onRangeInput);
-    range.addEventListener('change', onRangeInput);
+    customSlider.addEventListener('pointerdown', onPointerDown);
+    customSlider.addEventListener('pointermove', onPointerMove);
+    customSlider.addEventListener('pointerup', onPointerUp);
+    customSlider.addEventListener('pointercancel', onPointerUp);
+    customSlider.addEventListener('keydown', onKeyDown);
     getBanks()[0]?.setAttribute('data-dl-selected', 'true');
     getBanks()[0]?.setAttribute('aria-pressed', 'true');
     updateOutput(payments);
@@ -218,8 +260,11 @@ function CalculatorEnhancer({ frameDocument }) {
       frameDocument.removeEventListener('change', onDocumentInput, true);
       frameDocument.removeEventListener('blur', onDocumentBlur, true);
       frameDocument.removeEventListener('click', onDocumentClick, true);
-      range.removeEventListener('input', onRangeInput);
-      range.removeEventListener('change', onRangeInput);
+      customSlider.removeEventListener('pointerdown', onPointerDown);
+      customSlider.removeEventListener('pointermove', onPointerMove);
+      customSlider.removeEventListener('pointerup', onPointerUp);
+      customSlider.removeEventListener('pointercancel', onPointerUp);
+      customSlider.removeEventListener('keydown', onKeyDown);
       calculatorStyle.remove();
       if (syncTimer) frameDocument.defaultView?.clearInterval(syncTimer);
     };
