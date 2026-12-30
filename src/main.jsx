@@ -96,10 +96,43 @@ function CalculatorEnhancer({ frameDocument }) {
     const getSlider = () => frameDocument.querySelector('#slider_comp-mw3iduod41[role="slider"]');
     const getSliderRoot = () => frameDocument.getElementById('slider_comp-mw3iduod41');
     const getSliderInner = () => getSliderRoot()?.querySelector('.Slider1827102434__inner');
+    const getRange = () => frameDocument.getElementById('dl-payment-range');
     const getBanks = () => [...frameDocument.querySelectorAll('#comp-mw3idunw button[aria-label]')];
+    const sliderRoot = getSliderRoot();
+    const slider = getSlider();
+    if (!sliderRoot || !slider) return undefined;
     let minPayments = Number(getSlider()?.getAttribute('aria-valuemin')) || 2;
     let maxPayments = Number(getSlider()?.getAttribute('aria-valuemax')) || 12;
     let payments = Number(getSlider()?.getAttribute('aria-valuenow')) || minPayments;
+
+    let range = getRange();
+    if (!range) {
+      range = frameDocument.createElement('input');
+      range.id = 'dl-payment-range';
+      range.className = 'dl-payment-range';
+      range.type = 'range';
+      sliderRoot.appendChild(range);
+    }
+    range.min = String(minPayments);
+    range.max = String(maxPayments);
+    range.step = '1';
+    range.value = String(payments);
+    range.setAttribute('aria-label', 'Кількість платежів');
+    getSliderInner()?.setAttribute('aria-hidden', 'true');
+
+    const calculatorStyle = frameDocument.getElementById('darwinland-calculator-enhancements') || frameDocument.createElement('style');
+    calculatorStyle.id = 'darwinland-calculator-enhancements';
+    calculatorStyle.textContent = `
+      #slider_comp-mw3iduod41{position:relative!important;display:block!important}
+      #slider_comp-mw3iduod41 .Slider1827102434__inner{display:none!important}
+      #dl-payment-range{display:block!important;width:100%!important;height:34px!important;margin:8px 0 0!important;padding:0!important;appearance:none!important;-webkit-appearance:none!important;background:transparent!important;cursor:pointer!important;touch-action:none!important}
+      #dl-payment-range::-webkit-slider-runnable-track{height:10px;border-radius:99px;background:#d8d8d8}
+      #dl-payment-range::-moz-range-track{height:10px;border-radius:99px;background:#d8d8d8}
+      #dl-payment-range::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:28px;height:28px;margin-top:-9px;border:1px solid #28252b;border-radius:50%;background:#51b6ee;box-shadow:0 2px 5px #25232b33}
+      #dl-payment-range::-moz-range-thumb{width:28px;height:28px;border:1px solid #28252b;border-radius:50%;background:#51b6ee;box-shadow:0 2px 5px #25232b33}
+      #dl-payment-range:focus-visible{outline:3px solid #d8ff75;outline-offset:4px;border-radius:99px}
+    `;
+    if (!calculatorStyle.parentNode) frameDocument.head.appendChild(calculatorStyle);
 
     const updateOutput = nextPayments => {
       const input = getInput();
@@ -116,6 +149,8 @@ function CalculatorEnhancer({ frameDocument }) {
       slider?.setAttribute('aria-valuenow', String(payments));
       slider?.style.setProperty('--thumbPercent', `${percent}%`);
       sliderRoot?.querySelector('[data-testid="trackFill"]')?.style.setProperty('--trackFillPercent', `${percent}%`);
+      const range = getRange();
+      if (range) range.value = String(payments);
       setStrongText(frameDocument, 'comp-mw3iduod9', formatUah(monthly));
       setStrongText(frameDocument, 'comp-mw3iduog13', formatUah(monthly));
       setStrongText(frameDocument, 'comp-mw3iduog30', formatUah(remaining));
@@ -130,13 +165,6 @@ function CalculatorEnhancer({ frameDocument }) {
       const amount = parseAmount(input?.value);
       if (amount && input) input.value = amount.toLocaleString('uk-UA', { maximumFractionDigits: 2 });
       updateOutput(payments);
-    };
-    const setPaymentsFromPointer = event => {
-      const sliderInner = getSliderInner();
-      if (!sliderInner) return;
-      const rect = sliderInner.getBoundingClientRect();
-      const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
-      updateOutput(minPayments + ratio * (maxPayments - minPayments));
     };
     const onKeyDown = event => {
       if (event.key === 'ArrowRight' || event.key === 'ArrowUp') {
@@ -153,32 +181,12 @@ function CalculatorEnhancer({ frameDocument }) {
         updateOutput(maxPayments);
       }
     };
-    let dragging = false;
-    const onPointerDown = event => {
-      const target = event.target instanceof win.Element ? event.target : null;
-      if (!target?.closest('#slider_comp-mw3iduod41 .Slider1827102434__inner')) return;
-      dragging = true;
-      getSlider()?.setPointerCapture?.(event.pointerId);
-      setPaymentsFromPointer(event);
-    };
-    const onPointerMove = event => {
-      if (dragging) setPaymentsFromPointer(event);
-    };
-    const onPointerUp = () => {
-      dragging = false;
-    };
+    const onRangeInput = event => updateOutput(Number(event.currentTarget.value));
     const onDocumentInput = event => {
       if (event.target?.id === 'input_comp-mw3idunz4') onInput();
     };
     const onDocumentBlur = event => {
       if (event.target?.id === 'input_comp-mw3idunz4') normalizeInput();
-    };
-    const onDocumentKeyDown = event => {
-      const target = event.target instanceof win.Element ? event.target : null;
-      if (!target?.closest('#slider_comp-mw3iduod41[role="slider"]')) return;
-      if (!['ArrowRight', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
-      onKeyDown(event);
-      event.stopImmediatePropagation();
     };
     const onDocumentClick = event => {
       const target = event.target instanceof win.Element ? event.target : null;
@@ -197,11 +205,9 @@ function CalculatorEnhancer({ frameDocument }) {
     frameDocument.addEventListener('input', onDocumentInput, true);
     frameDocument.addEventListener('change', onDocumentInput, true);
     frameDocument.addEventListener('blur', onDocumentBlur, true);
-    frameDocument.addEventListener('keydown', onDocumentKeyDown, true);
-    frameDocument.addEventListener('pointerdown', onPointerDown, true);
     frameDocument.addEventListener('click', onDocumentClick, true);
-    win?.addEventListener('pointermove', onPointerMove);
-    win?.addEventListener('pointerup', onPointerUp);
+    range.addEventListener('input', onRangeInput);
+    range.addEventListener('change', onRangeInput);
     getBanks()[0]?.setAttribute('data-dl-selected', 'true');
     getBanks()[0]?.setAttribute('aria-pressed', 'true');
     updateOutput(payments);
@@ -211,11 +217,10 @@ function CalculatorEnhancer({ frameDocument }) {
       frameDocument.removeEventListener('input', onDocumentInput, true);
       frameDocument.removeEventListener('change', onDocumentInput, true);
       frameDocument.removeEventListener('blur', onDocumentBlur, true);
-      frameDocument.removeEventListener('keydown', onDocumentKeyDown, true);
-      frameDocument.removeEventListener('pointerdown', onPointerDown, true);
       frameDocument.removeEventListener('click', onDocumentClick, true);
-      win?.removeEventListener('pointermove', onPointerMove);
-      win?.removeEventListener('pointerup', onPointerUp);
+      range.removeEventListener('input', onRangeInput);
+      range.removeEventListener('change', onRangeInput);
+      calculatorStyle.remove();
       if (syncTimer) frameDocument.defaultView?.clearInterval(syncTimer);
     };
   }, [frameDocument]);
@@ -336,9 +341,10 @@ function SiteUXEnhancer({ frameDocument }) {
       .dl-scroll-progress{position:fixed;z-index:100000;inset:0 0 auto;height:4px;background:linear-gradient(90deg,#b8ef17,#cda4ff);transform-origin:left;transform:scaleX(0);pointer-events:none;box-shadow:0 1px 8px #b8ef1755}
       .dl-back-top{position:fixed;z-index:99999;right:22px;bottom:22px;width:46px;height:46px;border:1px solid #29262c;border-radius:50%;background:#e0ff83;color:#29262c;font-size:20px;font-weight:800;cursor:pointer;opacity:0;transform:translateY(14px);pointer-events:none;transition:opacity .3s ease,transform .3s ease,box-shadow .25s ease}.dl-back-top.is-visible{opacity:1;transform:none;pointer-events:auto}.dl-back-top:hover{box-shadow:0 10px 24px #3023352b;transform:translateY(-3px)}
       .dl-theme-toggle{position:absolute;right:18px;top:18px;z-index:30;border:1px solid #29262c;border-radius:999px;background:#fff;color:#29262c;width:38px;height:30px;display:grid;place-items:center;cursor:pointer;transition:transform .25s ease,background .25s ease,color .25s ease}.dl-theme-toggle:hover{transform:translateY(-2px) rotate(-5deg)}
+      .dl-course-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;width:100%;padding:8px 0 20px}.dl-course-card{border-radius:18px;overflow:hidden;background:#fff;transition:transform .35s ease,box-shadow .35s ease}.dl-course-card:hover{transform:translateY(-8px);box-shadow:0 18px 34px #3922431c}.dl-course-card img{display:block;width:100%;aspect-ratio:1.55;object-fit:cover;transition:transform .55s cubic-bezier(.22,1,.36,1),filter .35s ease}.dl-course-card:hover img{transform:scale(1.045);filter:saturate(1.08)}.dl-course-copy{padding:12px 5px 4px}.dl-course-copy h3{margin:0 0 7px;font-size:24px;line-height:1.12;font-weight:500}.dl-course-copy p{margin:0;color:#68636b;font-size:15px;line-height:1.35}.dl-course-card:nth-child(4){grid-column:1}.dl-course-card:nth-child(5){grid-column:2}
       [data-dl-nav].dl-nav-active{color:#24202b!important;background:#ddff82!important;border-radius:999px;box-shadow:0 5px 14px #b8ef1733}
       body.dl-dark,#site-root.dl-dark,#masterPage.dl-dark{background:#17151c!important;color:#f8f4fb!important}body.dl-dark .wixui-section{background:#17151c!important;color:#f8f4fb!important}body.dl-dark .wixui-rich-text__text,body.dl-dark .wixui-text-input__label,body.dl-dark p,body.dl-dark h1,body.dl-dark h2,body.dl-dark h3,body.dl-dark h4,body.dl-dark span{color:#f8f4fb!important}body.dl-dark [data-testid="colorUnderlay"]{background:#17151c!important}body.dl-dark .dl-theme-toggle{background:#302c38;color:#fff;border-color:#fff}.dl-dark .dl-motion-card{box-shadow:0 12px 30px #0005!important}
-      @media(max-width:780px){html,body{overflow-x:hidden!important}#Containerxm1j6,#Containerxm1j6inlineContent,#Containerxm1j6inlineContent-gridContainer{width:100%!important;min-width:0!important}#SITE_HEADER{height:auto!important;min-height:64px!important}#SITE_HEADERinlineContent-gridContainer{display:flex!important;align-items:center!important;justify-content:center!important;min-height:64px!important;width:100%!important;padding:8px 58px 8px 14px!important;box-sizing:border-box!important}#SITE_HEADERinlineContent-gridContainer>*{position:static!important;left:auto!important;margin:0!important;width:auto!important;min-width:0!important;max-width:100%!important}#SITE_HEADER .wixui-horizontal-menu__items{display:flex!important;flex-wrap:wrap!important;justify-content:center!important;gap:4px!important}#SITE_HEADER .wixui-horizontal-menu__item{font-size:11px!important;padding:5px 6px!important}#Containerxm1j6inlineContent-gridContainer{display:flex!important;flex-direction:column!important;padding:0!important}#Containerxm1j6inlineContent-gridContainer>section{position:relative!important;left:auto!important;margin:0!important;width:100%!important;min-width:0!important;height:auto!important}#Containerxm1j6inlineContent-gridContainer>section>[data-testid="inline-content"]>[data-testid="mesh-container-content"]{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:16px!important;padding:34px 18px!important;box-sizing:border-box!important;width:100%!important;min-height:0!important}#Containerxm1j6inlineContent-gridContainer>section>[data-testid="inline-content"]>[data-testid="mesh-container-content"]>*{position:static!important;left:auto!important;margin:0!important;width:auto!important;min-width:0!important;max-width:100%!important;grid-area:auto!important;align-self:stretch!important}#Containerxm1j6inlineContent-gridContainer>section img{max-width:100%!important;height:auto!important;object-fit:contain!important}.dl-theme-toggle{right:12px;top:17px}.dl-back-top{right:14px;bottom:14px;width:42px;height:42px}.dl-scroll-progress{height:3px}}
+      @media(max-width:780px){html,body{overflow-x:hidden!important}#Containerxm1j6,#Containerxm1j6inlineContent,#Containerxm1j6inlineContent-gridContainer{width:100%!important;min-width:0!important}#SITE_HEADER{height:auto!important;min-height:64px!important}#SITE_HEADERinlineContent-gridContainer{display:flex!important;align-items:center!important;justify-content:center!important;min-height:64px!important;width:100%!important;padding:8px 58px 8px 14px!important;box-sizing:border-box!important}#SITE_HEADERinlineContent-gridContainer>*{position:static!important;left:auto!important;margin:0!important;width:auto!important;min-width:0!important;max-width:100%!important}#SITE_HEADER .wixui-horizontal-menu__items{display:flex!important;flex-wrap:wrap!important;justify-content:center!important;gap:4px!important}#SITE_HEADER .wixui-horizontal-menu__item{font-size:11px!important;padding:5px 6px!important}#Containerxm1j6inlineContent-gridContainer{display:flex!important;flex-direction:column!important;padding:0!important}#Containerxm1j6inlineContent-gridContainer>section{position:relative!important;left:auto!important;margin:0!important;width:100%!important;min-width:0!important;height:auto!important}#Containerxm1j6inlineContent-gridContainer>section>[data-testid="inline-content"]>[data-testid="mesh-container-content"]{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:16px!important;padding:34px 18px!important;box-sizing:border-box!important;width:100%!important;min-height:0!important}#Containerxm1j6inlineContent-gridContainer>section>[data-testid="inline-content"]>[data-testid="mesh-container-content"]>*{position:static!important;left:auto!important;margin:0!important;width:auto!important;min-width:0!important;max-width:100%!important;grid-area:auto!important;align-self:stretch!important}#Containerxm1j6inlineContent-gridContainer>section img{max-width:100%!important;height:auto!important;object-fit:contain!important}.dl-course-grid{grid-template-columns:1fr!important;gap:20px}.dl-course-card:nth-child(4),.dl-course-card:nth-child(5){grid-column:auto}.dl-course-copy h3{font-size:22px}.dl-theme-toggle{right:12px;top:17px}.dl-back-top{right:14px;bottom:14px;width:42px;height:42px}.dl-scroll-progress{height:3px}}
     `;
     frameDocument.head.appendChild(style);
 
@@ -432,6 +438,20 @@ function SiteUXEnhancer({ frameDocument }) {
       embedded.srcdoc = widgetMarkup(match[1], assetBase);
       embedded.removeAttribute('src');
     });
+
+    const courseGallery = frameDocument.querySelector('.pro-gallery-container-comp-mxc1l818');
+    if (courseGallery) {
+      const courses = [
+        ['Графічний дизайн', 'Створюють логотип, постери й мерч для вигаданого бренду.', '3beac8_0fd3fd71f6734ecb9a32e7ba647e8dd6~mv2.png'],
+        ['Малювання на планшеті для підлітків', 'Малюють ілюстрації, вивчають світло й композицію та збирають портфоліо.', '3beac8_d3a23234319d469c99343593c51d1acf~mv2.png'],
+        ['AI-Аніматор', 'Оживляють персонажів за допомогою ШІ, озвучують сцени й монтують коротке відео.', '3beac8_4114755930064056a95fad1a1103ccbf~mv2.png'],
+        ['3D-дизайнер', 'Моделюють персонажів, предмети й локації в Blender, налаштовують матеріали та світло.', '3beac8_d0f500d45c284c82871ddb8375cb6e2e~mv2.png'],
+        ['Вебдизайнер', 'Проєктують екрани сайту для комп’ютера й телефона у Figma та збирають сайт у Wix.', '3beac8_8dfa757e12a24c1d99eace52c3b2377c~mv2.png'],
+      ];
+      courseGallery.innerHTML = `<div class="dl-course-grid">${courses.map(([title, description, image]) => `<article class="dl-course-card"><img loading="lazy" decoding="async" src="${assetBase}${image}" alt="${title}"><div class="dl-course-copy"><h3>${title}</h3><p>${description}</p></div></article>`).join('')}</div>`;
+      courseGallery.style.height = 'auto';
+      courseGallery.style.minHeight = '0';
+    }
 
     return () => {
       win.removeEventListener('scroll', updateScrollUI);
