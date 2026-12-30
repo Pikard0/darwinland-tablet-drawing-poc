@@ -1,0 +1,42 @@
+{
+  "currency": "UAH",
+  "discountPercent": 8,
+  "cards": [
+    {
+      "totalId": "comp-mw3idunk9",
+      "monthlyId": "comp-mw3idunk15",
+      "savingsId": "comp-mw3idunl",
+      "lessonId": "comp-mw3idunl21",
+      "badgeId": "comp-mw3idunm13",
+      "total": 9297,
+      "monthly": 3099,
+      "savings": 600,
+      "lesson": 358,
+      "badge": 7
+    },
+    {
+      "totalId": "comp-mw3idunn32",
+      "monthlyId": "comp-mw3iduno",
+      "savingsId": "comp-mw3iduno12",
+      "lessonId": "comp-mw3idunp5",
+      "badgeId": "comp-mw3idunp26",
+      "total": 17994,
+      "monthly": 2999,
+      "savings": 1800,
+      "lesson": 346,
+      "badge": 10
+    },
+    {
+      "totalId": "comp-mw3idunt3",
+      "monthlyId": "comp-mw3idunt9",
+      "savingsId": "comp-mw3idunu",
+      "lessonId": "comp-mw3idunu21",
+      "badgeId": "comp-mw3idunv17",
+      "total": 33588,
+      "monthly": 2799,
+      "savings": 6000,
+      "lesson": 323,
+      "badge": 17
+    }
+  ]
+}

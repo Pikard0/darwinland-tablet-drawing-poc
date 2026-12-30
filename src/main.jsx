@@ -1,0 +1,585 @@
+import React, { useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { createPortal } from 'react-dom';
+import { Clock3 } from 'lucide-react';
+import './styles.css';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const priceCards = [
+  {
+    totalId: 'comp-mw3idunk9',
+    monthlyId: 'comp-mw3idunk15',
+    savingsId: 'comp-mw3idunl',
+    lessonId: 'comp-mw3idunl21',
+    badgeId: 'comp-mw3idunm13',
+    total: 9297,
+    monthly: 3099,
+    savings: 600,
+    lesson: 358,
+    badge: 7,
+  },
+  {
+    totalId: 'comp-mw3idunn32',
+    monthlyId: 'comp-mw3iduno',
+    savingsId: 'comp-mw3iduno12',
+    lessonId: 'comp-mw3idunp5',
+    badgeId: 'comp-mw3idunp26',
+    total: 17994,
+    monthly: 2999,
+    savings: 1800,
+    lesson: 346,
+    badge: 10,
+  },
+  {
+    totalId: 'comp-mw3idunt3',
+    monthlyId: 'comp-mw3idunt9',
+    savingsId: 'comp-mw3idunu',
+    lessonId: 'comp-mw3idunu21',
+    badgeId: 'comp-mw3idunv17',
+    total: 33588,
+    monthly: 2799,
+    savings: 6000,
+    lesson: 323,
+    badge: 17,
+  },
+];
+
+const formatPrice = value =>
+  `${value.toLocaleString('uk-UA').replace(/[\u00a0\u202f]/g, ' ')}₴`;
+
+function setRichText(document, id, value) {
+  const node = document.getElementById(id)?.querySelector('span');
+  if (node) node.textContent = value;
+}
+
+function setLeafText(document, id, value, matches) {
+  const root = document.getElementById(id);
+  if (!root) return;
+  const node = [...root.querySelectorAll('span')].find(
+    item => item.children.length === 0 && matches(item.textContent.trim()),
+  );
+  if (node) node.textContent = value;
+}
+
+function formatUah(value) {
+  return `${value.toLocaleString('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} грн`;
+}
+
+function parseAmount(value) {
+  const normalized = String(value ?? '')
+    .replace(/[\u00a0\u202f\s]/g, '')
+    .replace(',', '.')
+    .replace(/[^\d.]/g, '');
+  const pieces = normalized.split('.');
+  const number = Number(`${pieces.shift() || '0'}.${pieces.join('')}`);
+  return Number.isFinite(number) && number > 0 ? number : 0;
+}
+
+function setStrongText(document, id, value) {
+  const node = document.getElementById(id)?.querySelector('strong');
+  if (node) node.textContent = value;
+}
+
+function pluralPayments(value) {
+  if (value % 10 === 1 && value % 100 !== 11) return 'платіж';
+  if (value % 10 >= 2 && value % 10 <= 4 && (value % 100 < 10 || value % 100 >= 20)) return 'платежі';
+  return 'платежів';
+}
+
+function CalculatorEnhancer({ frameDocument }) {
+  useEffect(() => {
+    if (!frameDocument) return undefined;
+
+    const win = frameDocument.defaultView;
+    const getInput = () => frameDocument.getElementById('input_comp-mw3idunz4');
+    const getSlider = () => frameDocument.querySelector('#slider_comp-mw3iduod41[role="slider"]');
+    const getSliderRoot = () => frameDocument.getElementById('slider_comp-mw3iduod41');
+    const getSliderInner = () => getSliderRoot()?.querySelector('.Slider1827102434__inner');
+    const getBanks = () => [...frameDocument.querySelectorAll('#comp-mw3idunw button[aria-label]')];
+    let minPayments = Number(getSlider()?.getAttribute('aria-valuemin')) || 2;
+    let maxPayments = Number(getSlider()?.getAttribute('aria-valuemax')) || 12;
+    let payments = Number(getSlider()?.getAttribute('aria-valuenow')) || minPayments;
+
+    const updateOutput = nextPayments => {
+      const input = getInput();
+      const slider = getSlider();
+      const sliderRoot = getSliderRoot();
+      minPayments = Number(slider?.getAttribute('aria-valuemin')) || minPayments;
+      maxPayments = Number(slider?.getAttribute('aria-valuemax')) || maxPayments;
+      payments = Math.min(maxPayments, Math.max(minPayments, Math.round(nextPayments)));
+      const amount = parseAmount(input?.value);
+      const monthly = amount ? amount / payments : 0;
+      const remaining = amount ? amount - monthly : 0;
+      const percent = ((payments - minPayments) / Math.max(1, maxPayments - minPayments)) * 100;
+
+      slider?.setAttribute('aria-valuenow', String(payments));
+      slider?.style.setProperty('--thumbPercent', `${percent}%`);
+      sliderRoot?.querySelector('[data-testid="trackFill"]')?.style.setProperty('--trackFillPercent', `${percent}%`);
+      setStrongText(frameDocument, 'comp-mw3iduod9', formatUah(monthly));
+      setStrongText(frameDocument, 'comp-mw3iduog13', formatUah(monthly));
+      setStrongText(frameDocument, 'comp-mw3iduog30', formatUah(remaining));
+      const paymentHint = frameDocument.querySelector('#comp-mw3iduog30 p:last-child');
+      if (paymentHint) paymentHint.textContent = `Ще ${Math.max(0, payments - 1)} ${pluralPayments(Math.max(0, payments - 1))}`;
+      setStrongText(frameDocument, 'comp-mw3iduob9', String(payments));
+    };
+
+    const onInput = () => updateOutput(payments);
+    const normalizeInput = () => {
+      const input = getInput();
+      const amount = parseAmount(input?.value);
+      if (amount && input) input.value = amount.toLocaleString('uk-UA', { maximumFractionDigits: 2 });
+      updateOutput(payments);
+    };
+    const setPaymentsFromPointer = event => {
+      const sliderInner = getSliderInner();
+      if (!sliderInner) return;
+      const rect = sliderInner.getBoundingClientRect();
+      const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+      updateOutput(minPayments + ratio * (maxPayments - minPayments));
+    };
+    const onKeyDown = event => {
+      if (event.key === 'ArrowRight' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        updateOutput(payments + 1);
+      } else if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') {
+        event.preventDefault();
+        updateOutput(payments - 1);
+      } else if (event.key === 'Home') {
+        event.preventDefault();
+        updateOutput(minPayments);
+      } else if (event.key === 'End') {
+        event.preventDefault();
+        updateOutput(maxPayments);
+      }
+    };
+    let dragging = false;
+    const onPointerDown = event => {
+      const target = event.target instanceof win.Element ? event.target : null;
+      if (!target?.closest('#slider_comp-mw3iduod41 .Slider1827102434__inner')) return;
+      dragging = true;
+      getSlider()?.setPointerCapture?.(event.pointerId);
+      setPaymentsFromPointer(event);
+    };
+    const onPointerMove = event => {
+      if (dragging) setPaymentsFromPointer(event);
+    };
+    const onPointerUp = () => {
+      dragging = false;
+    };
+    const onDocumentInput = event => {
+      if (event.target?.id === 'input_comp-mw3idunz4') onInput();
+    };
+    const onDocumentBlur = event => {
+      if (event.target?.id === 'input_comp-mw3idunz4') normalizeInput();
+    };
+    const onDocumentKeyDown = event => {
+      const target = event.target instanceof win.Element ? event.target : null;
+      if (!target?.closest('#slider_comp-mw3iduod41[role="slider"]')) return;
+      if (!['ArrowRight', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
+      onKeyDown(event);
+      event.stopImmediatePropagation();
+    };
+    const onDocumentClick = event => {
+      const target = event.target instanceof win.Element ? event.target : null;
+      const button = target?.closest('#comp-mw3idunw button[aria-label]');
+      if (!button) return;
+      const banks = getBanks();
+      banks.forEach(bank => {
+        bank.removeAttribute('data-dl-selected');
+        bank.setAttribute('aria-pressed', 'false');
+      });
+      button.setAttribute('data-dl-selected', 'true');
+      button.setAttribute('aria-pressed', 'true');
+      updateOutput(payments);
+    };
+
+    frameDocument.addEventListener('input', onDocumentInput, true);
+    frameDocument.addEventListener('change', onDocumentInput, true);
+    frameDocument.addEventListener('blur', onDocumentBlur, true);
+    frameDocument.addEventListener('keydown', onDocumentKeyDown, true);
+    frameDocument.addEventListener('pointerdown', onPointerDown, true);
+    frameDocument.addEventListener('click', onDocumentClick, true);
+    win?.addEventListener('pointermove', onPointerMove);
+    win?.addEventListener('pointerup', onPointerUp);
+    getBanks()[0]?.setAttribute('data-dl-selected', 'true');
+    getBanks()[0]?.setAttribute('aria-pressed', 'true');
+    updateOutput(payments);
+    const syncTimer = frameDocument.defaultView?.setInterval(() => updateOutput(payments), 250);
+
+    return () => {
+      frameDocument.removeEventListener('input', onDocumentInput, true);
+      frameDocument.removeEventListener('change', onDocumentInput, true);
+      frameDocument.removeEventListener('blur', onDocumentBlur, true);
+      frameDocument.removeEventListener('keydown', onDocumentKeyDown, true);
+      frameDocument.removeEventListener('pointerdown', onPointerDown, true);
+      frameDocument.removeEventListener('click', onDocumentClick, true);
+      win?.removeEventListener('pointermove', onPointerMove);
+      win?.removeEventListener('pointerup', onPointerUp);
+      if (syncTimer) frameDocument.defaultView?.clearInterval(syncTimer);
+    };
+  }, [frameDocument]);
+
+  return null;
+}
+
+function MotionEnhancer({ frameDocument }) {
+  useEffect(() => {
+    if (!frameDocument) return undefined;
+    const win = frameDocument.defaultView;
+    const style = frameDocument.createElement('style');
+    style.id = 'darwinland-motion-enhancements';
+    style.textContent = `
+      html{scroll-behavior:smooth}
+      .dl-motion-reveal,.dl-motion-reveal *{opacity:1!important}
+      .dl-motion-reveal{transform:translate3d(0,32px,0)!important;transition:transform .72s cubic-bezier(.22,1,.36,1) var(--dl-delay,0ms)!important;will-change:transform}
+      .dl-motion-reveal.dl-motion-visible{transform:none!important}
+      .dl-motion-card{transition:transform .35s cubic-bezier(.22,1,.36,1),box-shadow .35s ease!important;will-change:transform}
+      .dl-motion-card:hover{transform:translateY(-7px) scale(1.012)!important;box-shadow:0 16px 34px rgba(38,27,52,.12)!important}
+      .dl-motion-image{transition:transform .55s cubic-bezier(.22,1,.36,1),filter .35s ease!important;transform-origin:center;will-change:transform}
+      .dl-motion-image:hover{transform:scale(1.045)!important;filter:saturate(1.08) contrast(1.02)!important}
+      button,.wixui-button,a{transition:transform .25s cubic-bezier(.22,1,.36,1),box-shadow .25s ease,background-color .25s ease,color .25s ease!important}
+      button:hover,.wixui-button:hover,a:hover{transform:translateY(-2px)}
+      #comp-mw3iduo637 button[data-dl-selected="true"],#comp-mw3iduo919 button[data-dl-selected="true"],#comp-mw3iduo936 button[data-dl-selected="true"],#comp-mw3iduoa11 button[data-dl-selected="true"]{box-shadow:0 0 0 3px rgba(182,239,23,.55),0 8px 20px rgba(32,32,32,.15)!important;transform:translateY(-2px)!important}
+      @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.dl-motion-reveal{transform:none!important;transition:none!important}.dl-motion-card,.dl-motion-image,button,.wixui-button,a{transition:none!important}.dl-motion-card:hover,.dl-motion-image:hover,button:hover,.wixui-button:hover,a:hover{transform:none!important}}
+    `;
+    frameDocument.head.appendChild(style);
+
+    const revealTargets = [...frameDocument.querySelectorAll('[data-block-level-container="ClassicSection"], .pro-gallery-container-comp-mw3iduoh13, .pro-gallery-container-comp-mxc0ry97, .pro-gallery-container-comp-mxc1l818, #comp-mw3idum3__item1, [id^="comp-mw3idum3__item-"], [id^="comp-mw4qnc821__item"], [id^="comp-mw4tfjry3__item"], [id^="comp-mx4j5rap__item"], #comp-mw3idun815, #comp-mxcalr3m, #comp-mw3idunj7, #comp-mw3idunm23, #comp-mw3idunq7')];
+    const uniqueTargets = [...new Set(revealTargets)];
+    uniqueTargets.forEach((element, index) => {
+      element.classList.add('dl-motion-reveal');
+      element.style.setProperty('--dl-delay', `${Math.min(index * 35, 280)}ms`);
+    });
+
+    const imageTargets = [...frameDocument.querySelectorAll('#comp-mw3idulf1 img, #comp-mw3idun72 img, #comp-mw3idunc img, #comp-mx96dghy img, .pro-gallery-container-comp-mw3iduoh13 img, .pro-gallery-container-comp-mxc0ry97 img, .pro-gallery-container-comp-mxc1l818 img')];
+    imageTargets.forEach(image => image.classList.add('dl-motion-image'));
+    const cardTargets = [...frameDocument.querySelectorAll('[id^="comp-mw3idum3__item"], [id^="comp-mw4qnc821__item"], [id^="comp-mw4tfjry3__item"], [id^="comp-mx4j5rap__item"], #comp-mw3idun815, #comp-mxcalr3m')];
+    cardTargets.forEach(card => card.classList.add('dl-motion-card'));
+
+    if (!win?.IntersectionObserver) {
+      uniqueTargets.forEach(element => element.classList.add('dl-motion-visible'));
+    } else {
+      const observer = new win.IntersectionObserver(entries => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('dl-motion-visible');
+            observer.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.08, rootMargin: '0px 0px -55px 0px' });
+      uniqueTargets.forEach(element => observer.observe(element));
+      return () => {
+        observer.disconnect();
+        style.remove();
+      };
+    }
+
+    return () => style.remove();
+  }, [frameDocument]);
+
+  return null;
+}
+
+function widgetMarkup(kind, assetBase) {
+  const common = `
+    <style>
+      :root{font-family:Montserrat,Arial,sans-serif;color:#29262c;background:transparent}
+      *{box-sizing:border-box}body{margin:0;padding:10px 0;background:transparent;color:#29262c}
+      button{font:inherit;color:inherit} .widget-shell{max-width:960px;margin:auto;padding:0 8px}
+      .widget-list{display:grid;gap:10px}.widget-item{border:1px solid #d9bdf2;border-radius:16px;background:#fbf6ff;overflow:hidden;transition:transform .28s ease,box-shadow .28s ease,background .28s ease}
+      .widget-item:hover{transform:translateY(-2px);box-shadow:0 12px 24px #39224312}.widget-toggle{border:0;background:transparent;width:100%;display:flex;align-items:center;gap:14px;text-align:left;padding:13px 16px;font-weight:700;cursor:pointer}
+      .widget-num{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#eadcf7;color:#5e3971;font-size:12px;flex:0 0 auto}.widget-sign{margin-left:auto;font-size:20px;line-height:1;transition:transform .25s ease}.widget-item.is-open .widget-sign{transform:rotate(45deg)}
+      .widget-answer{display:grid;grid-template-rows:0fr;transition:grid-template-rows .35s ease}.widget-answer>div{overflow:hidden}.widget-item.is-open .widget-answer{grid-template-rows:1fr}.widget-answer p{margin:0;padding:0 18px 18px;line-height:1.55;color:#5b5660}.widget-answer img{width:180px;height:122px;object-fit:cover;border-radius:14px;display:block;margin:0 18px 18px auto;transition:transform .45s ease}.widget-answer img:hover{transform:scale(1.04)}
+      .focus-layout{display:grid;grid-template-columns:minmax(220px,.85fr) minmax(280px,1.15fr);gap:24px;align-items:center}.focus-path{display:grid;gap:10px;position:relative}.focus-node{border:1px solid #dac3ef;border-radius:999px;background:#fff;padding:11px 14px;text-align:left;cursor:pointer;transition:transform .25s ease,background .25s ease,box-shadow .25s ease}.focus-node:hover,.focus-node.is-active{transform:translateX(8px);background:#e4ff95;box-shadow:0 10px 22px #9bb4472b}.focus-node small{font-weight:800;color:#5e3971;margin-right:8px}.focus-card{border:1px solid #e3d5ec;border-top:5px solid #d8ff75;border-radius:22px;background:#fff;padding:26px;box-shadow:0 14px 30px #39224310;min-height:210px;animation:cardIn .4s ease both}.focus-card h3{margin:12px 0 8px;font-size:28px}.focus-card p{margin:0;line-height:1.55;color:#5b5660}.focus-chip{display:inline-flex;border-radius:999px;background:#ddff82;padding:6px 11px;font-size:12px;font-weight:800}.focus-actions{display:flex;justify-content:space-between;gap:12px;margin-top:16px}.focus-actions button{border:1px solid #decaf0;border-radius:999px;background:#fbf8ff;padding:10px 18px;cursor:pointer}.focus-actions button:last-child{background:#ead7fb;font-weight:700}.program-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}.program-stat{border:2px solid #28252a;border-radius:16px;background:#fff;padding:13px}.program-stat strong{display:block;font-size:28px}.program-stat span{color:#625d64;font-size:14px}.program-stat:last-child{background:#dcff80}.creative-list .widget-item{background:#fbf6ff}
+      @keyframes cardIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}@media(max-width:680px){.focus-layout{grid-template-columns:1fr}.program-stats{grid-template-columns:repeat(2,1fr)}.widget-toggle{padding:12px}.widget-answer img{margin-left:18px;margin-right:auto}.focus-card h3{font-size:23px}}
+    </style>
+    <script>
+      document.addEventListener('click', event => {
+        const toggle = event.target.closest('[data-widget-toggle]');
+        if (toggle) { const item = toggle.closest('.widget-item'); item.classList.toggle('is-open'); toggle.setAttribute('aria-expanded', item.classList.contains('is-open')); }
+      });
+    </script>`;
+  if (kind === 'skills') {
+    return `<!doctype html><html><head><meta charset="utf-8">${common}</head><body><div class="widget-shell"><div class="focus-layout"><div class="focus-path" id="focusPath"></div><article class="focus-card" id="focusCard"></article></div></div><script>
+      const items=[['Цифрове малювання','Від ескізу до готової ілюстрації: діти малюють на планшеті, працюють із шарами й пензлями та пробують різні техніки.'],['Просторове мислення','Вчаться бачити форму, об’єм і перспективу, щоб впевнено будувати власні сцени.'],['Творча уява','Генерують ідеї, вигадують героїв і перетворюють спостереження на творчі сюжети.'],['Анімація малюнків','Оживляють персонажів через прості рухи, пози та короткі мініісторії.'],['Презентація робіт','Оформлюють результат, пояснюють задум і вчаться показувати роботу впевнено.'],['Розробка портфоліо','Збирають найкращі роботи в портфоліо та бачать власний прогрес.']]; let current=0;
+      const path=document.querySelector('#focusPath'), card=document.querySelector('#focusCard'); function render(){path.innerHTML=items.map((item,i)=>'<button class="focus-node '+(i===current?'is-active':'')+'" data-focus="'+i+'"><small>0'+(i+1)+'</small>'+item[0]+'</button>').join('');const item=items[current];card.innerHTML='<span class="focus-chip">0'+(current+1)+' / 06 · Основний фокус</span><h3>'+item[0]+'</h3><p>'+item[1]+'</p><div class="focus-actions"><button id="prev" '+(current===0?'disabled':'')+'>← Назад</button><button id="next" '+(current===items.length-1?'disabled':'')+'>Далі →</button></div>';path.querySelectorAll('[data-focus]').forEach(b=>b.onclick=()=>{current=Number(b.dataset.focus);render()});card.querySelector('#prev').onclick=()=>{if(current>0){current--;render()}};card.querySelector('#next').onclick=()=>{if(current<items.length-1){current++;render()}}} render();
+    </script></body></html>`;
+  }
+  if (kind === 'program') {
+    return `<!doctype html><html><head><meta charset="utf-8">${common}</head><body><div class="widget-shell"><div class="program-stats"><div class="program-stat"><strong>60</strong><span>Хвилин уроку</span></div><div class="program-stat"><strong>104</strong><span>Уроки</span></div><div class="program-stat"><strong>50+</strong><span>Авторських робіт</span></div><div class="program-stat"><strong>Фінальна робота</strong><span>Власна надрукована картина</span></div></div><div class="widget-list">
+      <div class="widget-item is-open"><button class="widget-toggle" data-widget-toggle aria-expanded="true"><span class="widget-num">01</span>Перші малюнки й анімації (1–3 місяці)<span class="widget-sign">+</span></button><div class="widget-answer"><div><p>Дитина освоїть базові інструменти Sketchbook, навчиться складати ескіз із простих форм і передавати настрій кольором. Створить власний фон для планшета, зробить першу мініанімацію, у якій персонаж кліпає, і почне збирати портфоліо в Canva.</p><img loading="lazy" src="${assetBase}3beac8_0cfd0a1d767340119afc7ba978b4b044~mv2.jpg" alt="Приклад роботи учня"></div></div></div>
+      <div class="widget-item"><button class="widget-toggle" data-widget-toggle aria-expanded="false"><span class="widget-num">02</span>Персонажі, візерунки й колажі (4–6 місяці)<span class="widget-sign">+</span></button><div class="widget-answer"><div><p>Дитина створює власних персонажів, працює з патернами, колажами та вчиться поєднувати різні техніки в одній ілюстрації.</p></div></div></div>
+      <div class="widget-item"><button class="widget-toggle" data-widget-toggle aria-expanded="false"><span class="widget-num">03</span>Власний комікс і герої в русі (7–9 місяці)<span class="widget-sign">+</span></button><div class="widget-answer"><div><p>Від задуму до мінікоміксу: сценарій, кадрування, емоції героїв, рух і послідовність подій.</p></div></div></div>
+      <div class="widget-item"><button class="widget-toggle" data-widget-toggle aria-expanded="false"><span class="widget-num">04</span>Від власної ідеї до фінальної ілюстрації (10–12 місяців)<span class="widget-sign">+</span></button><div class="widget-answer"><div><p>Фінальний авторський проєкт, підготовка до друку, оформлення портфоліо та презентація власної роботи.</p></div></div></div>
+      </div></div></body></html>`;
+  }
+  if (kind === 'creative') {
+    return `<!doctype html><html><head><meta charset="utf-8">${common}</head><body><div class="widget-shell creative-list"><div class="widget-list"><div class="widget-item"><button class="widget-toggle" data-widget-toggle aria-expanded="false"><span class="widget-num">01</span>Впевненість у собі та навички спілкування<span class="widget-sign">+</span></button><div class="widget-answer"><div><p>Дитина вчиться пояснювати свої ідеї, приймати зворотний зв’язок і презентувати результат без страху.</p></div></div></div><div class="widget-item"><button class="widget-toggle" data-widget-toggle aria-expanded="false"><span class="widget-num">02</span>Креативне та критичне мислення<span class="widget-sign">+</span></button><div class="widget-answer"><div><p>Творчі задачі допомагають шукати кілька рішень, порівнювати підходи та доводити задум до завершення.</p></div></div></div><div class="widget-item"><button class="widget-toggle" data-widget-toggle aria-expanded="false"><span class="widget-num">03</span>Практичні навички для повсякденного життя<span class="widget-sign">+</span></button><div class="widget-answer"><div><p>Планування, послідовність дій, самостійність і звичка завершувати розпочаті проєкти.</p></div></div></div></div></div></body></html>`;
+  }
+  return `<!doctype html><html><head><meta charset="utf-8">${common}</head><body><div class="widget-shell"><div class="widget-list"><div class="widget-item"><button class="widget-toggle" data-widget-toggle aria-expanded="false"><span class="widget-num">01</span>Ви побачите, як змінюються її роботи<span class="widget-sign">+</span></button><div class="widget-answer"><div><p>Від простих форм і перших ескізів до продуманих персонажів, сцен, коміксів та власного портфоліо.</p></div></div></div><div class="widget-item"><button class="widget-toggle" data-widget-toggle aria-expanded="false"><span class="widget-num">02</span>Знатиме, з чого почати власний малюнок<span class="widget-sign">+</span></button><div class="widget-answer"><div><p>Дитина отримає зрозумілий алгоритм: ідея, референси, ескіз, колір, деталі та фінальна подача.</p></div></div></div><div class="widget-item"><button class="widget-toggle" data-widget-toggle aria-expanded="false"><span class="widget-num">03</span>Навчиться допрацьовувати те, що спершу не вийшло<span class="widget-sign">+</span></button><div class="widget-answer"><div><p>На заняттях дитина спокійно аналізує помилки, пробує інший підхід і бачить, як робота стає сильнішою.</p></div></div></div></div></div></body></html>`;
+}
+
+function SiteUXEnhancer({ frameDocument }) {
+  useEffect(() => {
+    if (!frameDocument) return undefined;
+    const win = frameDocument.defaultView;
+    if (!win) return undefined;
+    const body = frameDocument.body;
+    const page = frameDocument.documentElement;
+    const existing = frameDocument.getElementById('darwinland-site-ux');
+    existing?.remove();
+    const style = frameDocument.createElement('style');
+    style.id = 'darwinland-site-ux';
+    style.textContent = `
+      #WIX_ADS,.WIX_ADS{display:none!important}#SITE_HEADER{position:sticky!important;top:0!important;z-index:10000!important}#main_MF{padding-top:0!important}#SITE_HEADER,.wixui-section{scroll-margin-top:84px}
+      .dl-scroll-progress{position:fixed;z-index:100000;inset:0 0 auto;height:4px;background:linear-gradient(90deg,#b8ef17,#cda4ff);transform-origin:left;transform:scaleX(0);pointer-events:none;box-shadow:0 1px 8px #b8ef1755}
+      .dl-back-top{position:fixed;z-index:99999;right:22px;bottom:22px;width:46px;height:46px;border:1px solid #29262c;border-radius:50%;background:#e0ff83;color:#29262c;font-size:20px;font-weight:800;cursor:pointer;opacity:0;transform:translateY(14px);pointer-events:none;transition:opacity .3s ease,transform .3s ease,box-shadow .25s ease}.dl-back-top.is-visible{opacity:1;transform:none;pointer-events:auto}.dl-back-top:hover{box-shadow:0 10px 24px #3023352b;transform:translateY(-3px)}
+      .dl-theme-toggle{position:absolute;right:18px;top:18px;z-index:30;border:1px solid #29262c;border-radius:999px;background:#fff;color:#29262c;width:38px;height:30px;display:grid;place-items:center;cursor:pointer;transition:transform .25s ease,background .25s ease,color .25s ease}.dl-theme-toggle:hover{transform:translateY(-2px) rotate(-5deg)}
+      [data-dl-nav].dl-nav-active{color:#24202b!important;background:#ddff82!important;border-radius:999px;box-shadow:0 5px 14px #b8ef1733}
+      body.dl-dark,#site-root.dl-dark,#masterPage.dl-dark{background:#17151c!important;color:#f8f4fb!important}body.dl-dark .wixui-section{background:#17151c!important;color:#f8f4fb!important}body.dl-dark .wixui-rich-text__text,body.dl-dark .wixui-text-input__label,body.dl-dark p,body.dl-dark h1,body.dl-dark h2,body.dl-dark h3,body.dl-dark h4,body.dl-dark span{color:#f8f4fb!important}body.dl-dark [data-testid="colorUnderlay"]{background:#17151c!important}body.dl-dark .dl-theme-toggle{background:#302c38;color:#fff;border-color:#fff}.dl-dark .dl-motion-card{box-shadow:0 12px 30px #0005!important}
+      @media(max-width:780px){html,body{overflow-x:hidden!important}#Containerxm1j6,#Containerxm1j6inlineContent,#Containerxm1j6inlineContent-gridContainer{width:100%!important;min-width:0!important}#SITE_HEADER{height:auto!important;min-height:64px!important}#SITE_HEADERinlineContent-gridContainer{display:flex!important;align-items:center!important;justify-content:center!important;min-height:64px!important;width:100%!important;padding:8px 58px 8px 14px!important;box-sizing:border-box!important}#SITE_HEADERinlineContent-gridContainer>*{position:static!important;left:auto!important;margin:0!important;width:auto!important;min-width:0!important;max-width:100%!important}#SITE_HEADER .wixui-horizontal-menu__items{display:flex!important;flex-wrap:wrap!important;justify-content:center!important;gap:4px!important}#SITE_HEADER .wixui-horizontal-menu__item{font-size:11px!important;padding:5px 6px!important}#Containerxm1j6inlineContent-gridContainer{display:flex!important;flex-direction:column!important;padding:0!important}#Containerxm1j6inlineContent-gridContainer>section{position:relative!important;left:auto!important;margin:0!important;width:100%!important;min-width:0!important;height:auto!important}#Containerxm1j6inlineContent-gridContainer>section>[data-testid="inline-content"]>[data-testid="mesh-container-content"]{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:16px!important;padding:34px 18px!important;box-sizing:border-box!important;width:100%!important;min-height:0!important}#Containerxm1j6inlineContent-gridContainer>section>[data-testid="inline-content"]>[data-testid="mesh-container-content"]>*{position:static!important;left:auto!important;margin:0!important;width:auto!important;min-width:0!important;max-width:100%!important;grid-area:auto!important;align-self:stretch!important}#Containerxm1j6inlineContent-gridContainer>section img{max-width:100%!important;height:auto!important;object-fit:contain!important}.dl-theme-toggle{right:12px;top:17px}.dl-back-top{right:14px;bottom:14px;width:42px;height:42px}.dl-scroll-progress{height:3px}}
+    `;
+    frameDocument.head.appendChild(style);
+
+    const progress = frameDocument.createElement('div');
+    progress.id = 'darwinland-scroll-progress';
+    progress.className = 'dl-scroll-progress';
+    body.appendChild(progress);
+    const backTop = frameDocument.createElement('button');
+    backTop.id = 'darwinland-back-top';
+    backTop.className = 'dl-back-top';
+    backTop.type = 'button';
+    backTop.textContent = '↑';
+    backTop.setAttribute('aria-label', 'Повернутися нагору');
+    body.appendChild(backTop);
+
+    const header = frameDocument.getElementById('SITE_HEADER');
+    const themeToggle = frameDocument.createElement('button');
+    themeToggle.className = 'dl-theme-toggle';
+    themeToggle.type = 'button';
+    themeToggle.setAttribute('aria-label', 'Перемкнути світлу або темну тему');
+    themeToggle.textContent = '☾';
+    header?.appendChild(themeToggle);
+    const themeKey = 'darwinland-theme';
+    const applyTheme = theme => {
+      body.classList.toggle('dl-dark', theme === 'dark');
+      page.classList.toggle('dl-dark', theme === 'dark');
+      themeToggle.textContent = theme === 'dark' ? '☀' : '☾';
+      themeToggle.setAttribute('aria-pressed', String(theme === 'dark'));
+    };
+    let savedTheme = 'light';
+    try { savedTheme = win.localStorage.getItem(themeKey) === 'dark' ? 'dark' : 'light'; } catch {}
+    applyTheme(savedTheme);
+    const onThemeClick = () => {
+      const next = body.classList.contains('dl-dark') ? 'light' : 'dark';
+      applyTheme(next);
+      try { win.localStorage.setItem(themeKey, next); } catch {}
+    };
+    themeToggle.addEventListener('click', onThemeClick);
+
+    const targetMap = new Map([
+      ['Про курс', 'comp-mw3idulf1'],
+      ['Програма навчання', 'comp-mw3idume6'],
+      ['Тарифи', 'comp-mw3iduni'],
+      ['Роботи учнів', 'comp-mw3iduoh4'],
+    ]);
+    const menuLinks = [...frameDocument.querySelectorAll('[data-item-label="true"]')]
+      .filter(item => targetMap.has(item.textContent.trim()));
+    const sectionEntries = [...targetMap.entries()].map(([label, id]) => ({ label, id, target: frameDocument.getElementById(id) })).filter(entry => entry.target);
+    const onMenuClick = event => {
+      const item = event.currentTarget;
+      const target = frameDocument.getElementById(item.dataset.dlTarget);
+      if (!target) return;
+      event.preventDefault();
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+    menuLinks.forEach(item => {
+      item.dataset.dlTarget = targetMap.get(item.textContent.trim());
+      item.dataset.dlNav = 'true';
+      item.setAttribute('role', 'link');
+      item.addEventListener('click', onMenuClick);
+    });
+    const updateScrollUI = () => {
+      const max = Math.max(1, page.scrollHeight - win.innerHeight);
+      progress.style.transform = `scaleX(${Math.min(1, Math.max(0, win.scrollY / max))})`;
+      backTop.classList.toggle('is-visible', win.scrollY > win.innerHeight * .75);
+      let active = sectionEntries[0]?.label;
+      for (const entry of sectionEntries) if (entry.target.getBoundingClientRect().top <= 130) active = entry.label;
+      menuLinks.forEach(item => item.classList.toggle('dl-nav-active', item.textContent.trim() === active));
+    };
+    const onBackTop = () => win.scrollTo({ top: 0, behavior: 'smooth' });
+    win.addEventListener('scroll', updateScrollUI, { passive: true });
+    backTop.addEventListener('click', onBackTop);
+    updateScrollUI();
+
+    frameDocument.querySelectorAll('img').forEach(image => {
+      image.loading = 'lazy';
+      image.decoding = 'async';
+    });
+    const assetBase = new URL('Tablet%20Drawing%2001_1%20_%20Presentation_files/', win.location.href).href;
+    const widgetMap = [
+      ['43704a8f8bfb53912da94a71817069eb', 'faq'],
+      ['d72e029402999a74e57ebfd974148718', 'skills'],
+      ['8e8a66cc0f3afe37e950e281fef372d4', 'program'],
+      ['b151ff28703db921d0b57b3681f32878', 'creative'],
+    ];
+    frameDocument.querySelectorAll('iframe[title="Embedded Content"]').forEach(embedded => {
+      const source = embedded.getAttribute('src') || '';
+      const match = widgetMap.find(([key]) => source.includes(key));
+      if (!match) return;
+      embedded.setAttribute('loading', 'lazy');
+      embedded.srcdoc = widgetMarkup(match[1], assetBase);
+      embedded.removeAttribute('src');
+    });
+
+    return () => {
+      win.removeEventListener('scroll', updateScrollUI);
+      backTop.removeEventListener('click', onBackTop);
+      themeToggle.removeEventListener('click', onThemeClick);
+      menuLinks.forEach(item => item.removeEventListener('click', onMenuClick));
+      style.remove(); progress.remove(); backTop.remove(); themeToggle.remove();
+    };
+  }, [frameDocument]);
+
+  return null;
+}
+
+function DiscountButton({ frameDocument, priceCardsData = priceCards }) {
+  const [discounted, setDiscounted] = useState(false);
+  const [deadline] = useState(() => Date.now() + DAY_MS);
+  const [now, setNow] = useState(Date.now());
+  const [top, setTop] = useState(64);
+  const [left, setLeft] = useState(0);
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (deadline && deadline <= now) setDiscounted(false);
+  }, [deadline, now]);
+
+  useLayoutEffect(() => {
+    const section = frameDocument?.getElementById('comp-mw3iduni');
+    const firstCard = frameDocument?.getElementById('comp-mw3idunj7');
+    const win = frameDocument?.defaultView;
+    if (!section || !firstCard || !win) return undefined;
+
+    const updatePosition = () => {
+      const sectionRect = section.getBoundingClientRect();
+      const cardTop = firstCard.getBoundingClientRect().top;
+      setTop(Math.max(48, cardTop - sectionRect.top - 48));
+      setLeft(win.innerWidth / 2 - sectionRect.left);
+    };
+
+    updatePosition();
+    win.addEventListener('resize', updatePosition);
+    const observer = win.ResizeObserver ? new win.ResizeObserver(updatePosition) : null;
+    observer?.observe(section);
+    return () => {
+      win.removeEventListener('resize', updatePosition);
+      observer?.disconnect();
+    };
+  }, [frameDocument]);
+
+  useEffect(() => {
+    if (!frameDocument) return;
+    for (const card of priceCardsData) {
+      const total = discounted ? Math.round(card.total * 0.92) : card.total;
+      const monthly = discounted ? Math.round(card.monthly * 0.92) : card.monthly;
+      const savings = discounted ? card.savings + Math.round(card.total * 0.08) : card.savings;
+      const lesson = discounted ? Math.round(card.lesson * 0.92) : card.lesson;
+      const badge = discounted
+        ? Math.round(100 * (1 - (1 - card.badge / 100) * 0.92))
+        : card.badge;
+
+      setRichText(frameDocument, card.totalId, formatPrice(total));
+      setRichText(frameDocument, card.monthlyId, formatPrice(monthly));
+      setLeafText(frameDocument, card.savingsId, formatPrice(savings), text => text.endsWith('₴'));
+      setLeafText(frameDocument, card.lessonId, `≈${formatPrice(lesson)}`, text => text.startsWith('≈'));
+      setLeafText(frameDocument, card.badgeId, `-${badge}%`, text => /^-\d+%$/.test(text));
+    }
+  }, [discounted, frameDocument, priceCardsData]);
+
+  const remaining = Math.max(0, (deadline || 0) - now);
+  const time = useMemo(() => [
+    Math.floor(remaining / 3600000),
+    Math.floor((remaining % 3600000) / 60000),
+    Math.floor((remaining % 60000) / 1000),
+  ].map(value => String(value).padStart(2, '0')).join(':'), [remaining]);
+
+  const expired = Boolean(deadline && remaining === 0);
+  const activate = () => {
+    if (expired) return;
+    setDiscounted(value => !value);
+  };
+
+  return <>
+    <style>{`
+      #comp-mw3iduni{position:relative}
+      .dl-pricing-widget{position:absolute;z-index:99999;display:flex;justify-content:center;width:max-content;max-width:calc(100% - 24px);transform:translateX(-50%)}
+      .dl-discount-trigger{min-height:38px;max-width:100%;padding:0 15px;border:1.5px solid #25232b;border-radius:999px;background:#d8f57b;color:#202028;box-shadow:0 4px 14px #28202d24;display:flex;align-items:center;justify-content:center;gap:9px;font:800 12px/1.1 Arial,sans-serif;white-space:nowrap;cursor:pointer;transition:transform .18s ease,box-shadow .18s ease,background .18s ease}
+      .dl-discount-trigger:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 7px 19px #28202d36}
+      .dl-discount-trigger[aria-pressed="true"]{background:#e8d5ff}
+      .dl-discount-trigger:disabled{opacity:.6;cursor:not-allowed}
+      .dl-trigger-time{font-size:10px;font-weight:700;opacity:.75;font-variant-numeric:tabular-nums}
+      @media(max-width:600px){.dl-discount-trigger{min-height:34px;padding:0 10px;gap:6px;font-size:10px}.dl-trigger-time{font-size:9px}}
+    `}</style>
+    <div className="dl-pricing-widget" style={{ top: `${top}px`, left: `${left}px` }}>
+      <button
+        className="dl-discount-trigger"
+        aria-pressed={discounted}
+        aria-label={expired ? 'Термін додаткової знижки завершився' : discounted ? 'Скасувати додаткову знижку 8 відсотків' : 'Застосувати додаткову знижку 8 відсотків'}
+        disabled={expired}
+        onClick={activate}
+      >
+        <span>{expired ? 'Знижка завершена' : discounted ? '−8% активна' : 'Застосувати −8%'}</span>
+        <span className="dl-trigger-time"><Clock3 size={12} /> {remaining > 0 ? time : '00:00:00'}</span>
+      </button>
+    </div>
+  </>;
+}
+
+function App() {
+  const [frameDocument, setFrameDocument] = useState(null);
+  const [pricingSection, setPricingSection] = useState(null);
+  const [prices, setPrices] = useState(priceCards);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const pricesUrl = `${import.meta.env.BASE_URL}prices.json`;
+    fetch(pricesUrl)
+      .then(response => response.ok ? response.json() : Promise.reject(new Error('prices.json unavailable')))
+      .then(data => {
+        if (Array.isArray(data?.cards) && data.cards.length) setPrices(data.cards);
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleFrameLoad = event => {
+    const document = event.currentTarget.contentDocument;
+    setFrameDocument(document);
+    setPricingSection(document?.getElementById('comp-mw3iduni') ?? null);
+    window.setTimeout(() => setLoading(false), 700);
+  };
+
+  return <div className="reference-shell">
+    <iframe
+      src={`${import.meta.env.BASE_URL}reference/index.html`}
+      title="Оригінальна сторінка курсу DarwinLand"
+      onLoad={handleFrameLoad}
+    />
+    {frameDocument && <CalculatorEnhancer frameDocument={frameDocument} />}
+    {frameDocument && <MotionEnhancer frameDocument={frameDocument} />}
+    {frameDocument && <SiteUXEnhancer frameDocument={frameDocument} />}
+    {frameDocument && pricingSection && createPortal(
+      <DiscountButton frameDocument={frameDocument} priceCardsData={prices} />,
+      pricingSection,
+    )}
+    {loading && <div className="dl-preloader" role="status" aria-live="polite"><span className="dl-preloader-mark">DL</span><span>DarwinLand</span><i /></div>}
+  </div>;
+}
+
+createRoot(document.getElementById('root')).render(<App />);
